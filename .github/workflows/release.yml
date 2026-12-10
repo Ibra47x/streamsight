@@ -18,7 +18,7 @@ jobs:
       - name: Check tag matches app/version.py
         shell: bash
         run: |
-          v=$(python -c "import re;print(re.search(r'\"(.+)\"', open('app/version.py').read()).group(1))")
+          v=$(python -c "import re;print(re.search(r'__version__s*=s*\"(.+?)\"', open('app/version.py').read()).group(1))")
           test "v$v" = "${GITHUB_REF_NAME}" || { echo "tag ${GITHUB_REF_NAME} != version $v"; exit 1; }
       - run: pip install -r requirements-dev.txt
       - run: python -m pytest -q
