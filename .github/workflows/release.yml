@@ -1,0 +1,42 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check tag matches app/version.py
+        shell: bash
+        run: |
+          v=$(python -c "import re;print(re.search(r'\"(.+)\"', open('app/version.py').read()).group(1))")
+          test "v$v" = "${GITHUB_REF_NAME}" || { echo "tag ${GITHUB_REF_NAME} != version $v"; exit 1; }
+      - run: pip install -r requirements-dev.txt
+      - run: python -m pytest -q
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+      - name: Build installer
+        run: python installer/build.py --url "https://github.com/${{ github.repository }}"
+      - name: Release notes from CHANGELOG
+        shell: bash
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          awk -v v="$v" '$0 ~ "^## \\["v"\\]" {f=1; next} /^## / && f {exit} f' CHANGELOG.md > notes.md
+          cat notes.md
+      - name: SHA-256
+        shell: bash
+        run: cd dist && sha256sum *.exe > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: gh release create "$GITHUB_REF_NAME" dist/*.exe dist/SHA256SUMS.txt --draft --title "StreamSight $GITHUB_REF_NAME" --notes-file notes.md

@@ -1,0 +1,40 @@
+name: Bug report
+description: Something doesn't work as expected
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for the report. Remove any IP addresses or stream keys you don't want public.
+  - type: input
+    id: version
+    attributes:
+      label: StreamSight version
+      placeholder: "1.1.0"
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: Source
+      description: Encoder model / firmware and stream type
+      placeholder: "Epiphan Pearl-2, RTSP over TCP"
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System
+      placeholder: "Windows 11 24H2, RTX 4060 laptop, 16 GB"
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you expected, what you saw, and steps to reproduce
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Paste the relevant part of `%LOCALAPPDATA%\StreamSight\streamsight.log` or the event log export
+      render: text

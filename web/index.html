@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StreamSight</title>
+<link rel="stylesheet" href="/static/style.css">
+<link rel="icon" href="/static/icon.png">
+</head>
+<body class="simple">
+<div id="flash"></div>
+<div id="disconnected" hidden>Lost connection to StreamSight server — retrying…</div>
+
+<header>
+  <div class="brand"><span class="logo"></span>StreamSight</div>
+  <div id="statusPill" class="pill off">OFFLINE</div>
+  <div id="srcText" class="src" title="Current source"></div>
+  <div class="spacer"></div>
+  <button id="btnSource" title="Choose input source">Source</button>
+  <button id="btnStart" class="primary" title="Start / stop monitoring (S)">▶ Start</button>
+  <button id="btnRec" class="rec" title="Record (R)"><span class="dot"></span><span id="recLabel">REC</span></button>
+  <button id="btnMarker" title="Drop a marker (M)">⚑ Marker</button>
+  <button id="btnListen" class="adv-only" title="Listen in on this device (L)">🔈 Listen</button>
+  <button id="btnMode" title="Simple / Advanced view (V)">Advanced</button>
+  <button id="btnSettings" title="Settings">⚙</button>
+</header>
+
+<div id="alarmBar" hidden>
+  <div id="alarmChips"></div>
+  <button id="btnAck" title="Acknowledge alarms (A)">Acknowledge</button>
+</div>
+
+<main>
+  <section id="videoPanel" class="panel">
+    <div id="videoBox">
+      <img id="video" alt="">
+      <div id="noVideo">No video</div>
+      <div id="activity" class="activity silence"><span class="ico"></span><span id="activityText">SILENCE</span><span id="speechBar"><i></i></span></div>
+      <div id="levelRing"></div>
+      <div id="captionOverlay"><div id="capFinal"></div><div id="capPartial"></div></div>
+    </div>
+    <div id="streamInfo" class="muted small"></div>
+  </section>
+
+  <section id="meterPanel" class="panel">
+    <div class="meterTop">
+      <canvas id="meters" width="220" height="360"></canvas>
+      <div class="readouts">
+        <div class="ro big"><label>Short-term</label><b id="roS">—</b><span>LUFS</span></div>
+        <div class="ro"><label>Momentary</label><b id="roM">—</b><span>LUFS</span></div>
+        <div class="ro"><label>Integrated</label><b id="roI">—</b><span>LUFS</span></div>
+        <div class="ro"><label>Peak</label><b id="roPk">—</b><span>dBFS</span></div>
+        <div class="ro adv-only"><label>True-peak max</label><b id="roTp">—</b><span>dBTP</span></div>
+        <div class="ro adv-only"><label>LRA</label><b id="roLra">—</b><span>LU</span></div>
+        <div class="ro adv-only"><label>Noise floor</label><b id="roNf">—</b><span>dB</span></div>
+        <div class="ro adv-only"><label>Clip events</label><b id="roClip">0</b><span></span></div>
+        <button id="btnResetLoud" class="tiny adv-only" title="Reset integrated / max / clip counters">Reset stats</button>
+      </div>
+    </div>
+    <div class="loudWrap">
+      <div id="loudVerdict" class="verdict">—</div>
+      <canvas id="loudBar" width="400" height="56"></canvas>
+    </div>
+    <div class="adv-only stereo">
+      <div class="row"><label>Phase</label><canvas id="corrBar" width="300" height="18"></canvas><b id="roCorr">—</b></div>
+      <div class="row"><label>Balance</label><canvas id="balBar" width="300" height="18"></canvas><b id="roBal">—</b></div>
+    </div>
+  </section>
+
+  <section id="vizPanel" class="panel adv-only">
+    <div class="vizHead"><span>Spectrogram</span><span class="muted small">bright = loud · bottom = bass, top = treble</span></div>
+    <canvas id="spectro" width="900" height="160"></canvas>
+    <div class="vizHead"><span>Loudness history</span><span class="muted small" id="histLabel">last 15 min · shaded = speech</span></div>
+    <canvas id="history" width="900" height="120"></canvas>
+  </section>
+
+  <section id="transcriptPanel" class="panel">
+    <div class="tHead">
+      <b>Transcript</b>
+      <span id="asrStatus" class="muted small"></span>
+      <div class="spacer"></div>
+      <input id="tSearch" type="search" placeholder="Search…">
+      <label class="chk"><input type="checkbox" id="tAuto" checked> Follow</label>
+      <div class="menuWrap">
+        <button class="tiny" id="btnExport">Export ▾</button>
+        <div class="menu" id="exportMenu" hidden>
+          <a href="/api/transcript.txt">Text (.txt)</a>
+          <a href="/api/transcript.srt">Subtitles (.srt)</a>
+          <a href="/api/transcript.vtt">WebVTT (.vtt)</a>
+          <a href="/api/transcript.json">JSON (.json)</a>
+          <a href="/api/events.csv">Event log (.csv)</a>
+        </div>
+      </div>
+      <button class="tiny" id="btnClearT" title="Clear transcript">Clear</button>
+    </div>
+    <div id="tList"></div>
+    <div id="tPartial"></div>
+  </section>
+
+  <section id="logPanel" class="panel adv-only">
+    <div class="tHead"><b>Event log</b><div class="spacer"></div>
+      <span class="muted small" id="statsLine"></span></div>
+    <div id="logList"></div>
+  </section>
+</main>
+
+<!-- Source dialog -->
+<dialog id="dlgSource">
+  <form method="dialog" id="formSource">
+    <h2>Input source</h2>
+    <div class="tabs" id="srcTabs">
+      <label><input type="radio" name="mode" value="listen"> Receive from encoder</label>
+      <label><input type="radio" name="mode" value="pull"> Open a URL</label>
+      <label><input type="radio" name="mode" value="device"> Capture device</label>
+      <label><input type="radio" name="mode" value="file"> Media file</label>
+    </div>
+    <div class="mode" data-mode="listen">
+      <div class="grid2">
+        <label>Protocol<select name="protocol">
+          <option value="rtmp">RTMP push</option>
+          <option value="srt">SRT</option>
+          <option value="rtsp">RTSP (publish)</option>
+          <option value="udp">UDP MPEG-TS</option></select></label>
+        <label>Port<input name="port" type="number" min="1" max="65535"></label>
+        <label class="rtmpOnly">App<input name="app"></label>
+        <label class="rtmpOnly">Stream key<input name="key"></label>
+      </div>
+      <div class="howto" id="pushHow"></div>
+    </div>
+    <div class="mode" data-mode="pull">
+      <label>Stream URL<input name="url" placeholder="rtmp://…  rtsp://…  srt://…  https://…/index.m3u8  udp://…"></label>
+      <p class="muted small">Anything FFmpeg can open: RTMP(S), RTSP, SRT, HLS, DASH, HTTP, UDP/RTP, Icecast…</p>
+    </div>
+    <div class="mode" data-mode="device">
+      <div class="grid2">
+        <label>Video device<select name="device_video"></select></label>
+        <label>Audio device<select name="device_audio"></select></label>
+      </div>
+      <button type="button" class="tiny" id="btnScanDev">Rescan devices</button>
+    </div>
+    <div class="mode" data-mode="file">
+      <label>File path<input name="file" placeholder="C:\path\to\video.mp4"></label>
+      <label class="chk"><input type="checkbox" name="loop"> Loop</label>
+    </div>
+    <details>
+      <summary>Advanced</summary>
+      <label class="chk"><input type="checkbox" name="low_latency"> Low-latency input</label>
+      <label>Extra FFmpeg input arguments<input name="extra_input_args" placeholder="e.g. -re  or  -headers &quot;Auth: x&quot;"></label>
+    </details>
+    <div class="actions">
+      <button value="cancel">Cancel</button>
+      <button value="save" id="btnSrcSave">Save</button>
+      <button value="start" class="primary">Save &amp; Start</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Settings dialog -->
+<dialog id="dlgSettings">
+  <form method="dialog" id="formSettings">
+    <h2>Settings</h2>
+    <div id="settingsBody"></div>
+    <div class="actions">
+      <button value="cancel">Cancel</button>
+      <button value="save" class="primary">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlgMarker">
+  <form method="dialog">
+    <h2>Marker</h2>
+    <input id="markerLabel" placeholder="Label (optional) — press Enter">
+    <div class="actions"><button value="cancel">Cancel</button><button value="ok" class="primary">Add</button></div>
+  </form>
+</dialog>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

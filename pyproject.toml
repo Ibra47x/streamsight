@@ -1,0 +1,32 @@
+[project]
+name = "streamsight"
+dynamic = ["version"]
+description = "Visual live-stream monitor: loudness meters, visual alarms and real-time local AI captions, built so a deaf or hard-of-hearing operator can run audio QC by eye."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+dependencies = [
+  "fastapi>=0.110",
+  "uvicorn[standard]>=0.29",
+  "numpy>=1.26",
+  "scipy>=1.11",
+  "faster-whisper>=1.1",
+]
+
+[project.optional-dependencies]
+gpu = ["nvidia-cublas-cu12", "nvidia-cudnn-cu12==9.*"]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 135
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "I"]
+ignore = ["E701", "E702", "E731", "E741", "B008", "B905"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["analysis", "config", "ingest", "launcher", "recorder", "server", "transcriber", "version"]

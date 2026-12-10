@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and show-and-tell
+    url: https://github.com/Ibra47x/streamsight/discussions
+    about: Setup help, workflows and ideas
+  - name: Security vulnerability
+    url: https://github.com/Ibra47x/streamsight/security/advisories/new
+    about: Report privately, not as an issue

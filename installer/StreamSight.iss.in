@@ -1,0 +1,249 @@
+; StreamSight online installer: carries only StreamSight's own code (~1 MB).
+; Everything else is downloaded during setup from its official source and checked by SHA-256:
+; Python (python.org), Python libraries (PyPI), FFmpeg (GyanD release), speech model (Hugging Face),
+; NVIDIA CUDA libraries (PyPI, only when an NVIDIA GPU is present).
+#define AppName "StreamSight"
+#ifndef AppURL
+  #define AppURL "https://github.com/Ibra47x/streamsight"
+#endif
+; AppVersion and Root are passed in by installer/build.py (/DAppVersion=... /DRoot=...)
+#ifndef AppVersion
+  #define AppVersion "0.0.0-dev"
+#endif
+#ifndef Root
+  #define Root ".."
+#endif
+
+[Setup]
+AppId={{B86BF04C-AADB-43C8-999A-DCE4BF14CC12}
+AppName={#AppName}
+AppVersion={#AppVersion}
+AppVerName={#AppName} {#AppVersion}
+AppPublisher=StreamSight contributors
+AppPublisherURL={#AppURL}
+AppSupportURL={#AppURL}/issues
+AppUpdatesURL={#AppURL}/releases
+LicenseFile={#Root}\LICENSE
+DefaultDirName={autopf}\{#AppName}
+DefaultGroupName={#AppName}
+DisableProgramGroupPage=yes
+PrivilegesRequired=admin
+PrivilegesRequiredOverridesAllowed=dialog commandline
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+MinVersion=10.0
+OutputDir={#Root}\dist
+OutputBaseFilename=StreamSight-Setup-{#AppVersion}
+SetupIconFile={#Root}\installer\streamsight.ico
+UninstallDisplayIcon={app}\streamsight.ico
+Compression=lzma2/max
+SolidCompression=yes
+WizardStyle=modern
+CloseApplications=yes
+ExtraDiskSpaceRequired=4500000000
+
+[Tasks]
+Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription: "Shortcuts:"
+Name: "firewall"; Description: "Allow encoders and other devices on my network to reach StreamSight (Windows Firewall)"; GroupDescription: "Network:"; Check: IsAdminInstallMode
+
+[Files]
+Source: "{#Root}\app\*.py"; DestDir: "{app}\app"; Flags: ignoreversion
+Source: "{#Root}\web\*"; DestDir: "{app}\web"; Flags: ignoreversion
+Source: "{#Root}\README.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Root}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Root}\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Root}\installer\streamsight.ico"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Root}\installer\installed.flag"; DestDir: "{app}"; Flags: ignoreversion
+
+[UninstallDelete]
+Type: filesandordirs; Name: "{app}\python"
+Type: filesandordirs; Name: "{app}\ffmpeg"
+Type: filesandordirs; Name: "{app}\models"
+Type: filesandordirs; Name: "{app}\cuda"
+Type: filesandordirs; Name: "{app}\app\__pycache__"
+
+[Icons]
+Name: "{group}\StreamSight"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\app\launcher.py"""; WorkingDir: "{app}"; IconFilename: "{app}\streamsight.ico"
+Name: "{group}\StreamSight (phones & other PCs can view)"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\app\launcher.py"" --network"; WorkingDir: "{app}"; IconFilename: "{app}\streamsight.ico"
+Name: "{group}\StreamSight Guide"; Filename: "{app}\README.md"
+Name: "{group}\Uninstall StreamSight"; Filename: "{uninstallexe}"
+Name: "{autodesktop}\StreamSight"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\app\launcher.py"""; WorkingDir: "{app}"; IconFilename: "{app}\streamsight.ico"; Tasks: desktopicon
+
+[Run]
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""StreamSight"" dir=in action=allow program=""{app}\python\pythonw.exe"" enable=yes profile=private,domain"; Flags: runhidden; Tasks: firewall; Check: IsAdminInstallMode
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""StreamSight FFmpeg ingest"" dir=in action=allow program=""{app}\ffmpeg\ffmpeg.exe"" enable=yes profile=private,domain"; Flags: runhidden; Tasks: firewall; Check: IsAdminInstallMode
+Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\app\launcher.py"""; WorkingDir: "{app}"; Description: "Launch StreamSight now"; Flags: nowait postinstall skipifsilent runasoriginaluser
+
+[UninstallRun]
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""StreamSight"""; Flags: runhidden; RunOnceId: "fw1"; Check: IsAdminInstallMode
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""StreamSight FFmpeg ingest"""; Flags: runhidden; RunOnceId: "fw2"; Check: IsAdminInstallMode
+
+[Code]
+var
+  DownloadPage: TDownloadWizardPage;
+  HasGPU: Boolean;
+  Urls, Names, Shas: TArrayOfString;
+
+procedure AddItem(const Url, Name, Sha: String);
+var n: Integer;
+begin
+  n := GetArrayLength(Urls);
+  SetArrayLength(Urls, n + 1); SetArrayLength(Names, n + 1); SetArrayLength(Shas, n + 1);
+  Urls[n] := Url; Names[n] := Name; Shas[n] := Sha;
+end;
+
+function OnDownloadProgress(const Url, FileName: String; const Progress, ProgressMax: Int64): Boolean;
+begin
+  Result := True;
+end;
+
+var
+  NeedPy, NeedFf, NeedModel, NeedCuda: Boolean;
+
+procedure BuildList(const AppDir: String);
+begin
+  SetArrayLength(Urls, 0); SetArrayLength(Names, 0); SetArrayLength(Shas, 0);
+  // components already installed (an update) are kept, not downloaded again
+  NeedPy := not DirExists(AppDir + '\python\Lib\site-packages\faster_whisper');
+  NeedFf := not FileExists(AppDir + '\ffmpeg\ffmpeg.exe');
+  if HasGPU then NeedModel := not FileExists(AppDir + '\models\large-v3-turbo\model.bin')
+  else NeedModel := not FileExists(AppDir + '\models\small\model.bin');
+  NeedCuda := HasGPU and not FileExists(AppDir + '\cuda\cublasLt64_12.dll');
+{{COMMON}}
+  if NeedModel or NeedCuda then begin
+    if HasGPU then begin
+{{GPU}}
+    end else begin
+{{CPU}}
+    end;
+  end;
+end;
+
+function HasParam(const P: String): Boolean;
+var i: Integer;
+begin
+  Result := False;
+  for i := 1 to ParamCount do
+    if CompareText(ParamStr(i), P) = 0 then Result := True;
+end;
+
+procedure InitializeWizard;
+begin
+  HasGPU := FileExists(ExpandConstant('{sys}\nvidia-smi.exe')) and not HasParam('/NOGPU');
+  DownloadPage := CreateDownloadPage('Downloading StreamSight components',
+    'Python, FFmpeg, the AI speech model' + #13#10 + 'and (if you have NVIDIA) GPU libraries. One time only.', @OnDownloadProgress);
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+var i: Integer;
+begin
+  Result := True;
+  if (CurPageID = wpReady) and not WizardSilent then begin
+    BuildList(WizardDirValue);
+    DownloadPage.Clear;
+    if GetArrayLength(Urls) = 0 then exit;
+    for i := 0 to GetArrayLength(Urls) - 1 do
+      DownloadPage.Add(Urls[i], Names[i], Shas[i]);
+    DownloadPage.Show;
+    try
+      try
+        DownloadPage.Download;
+        Result := True;
+      except
+        if not DownloadPage.AbortedByUser then
+          SuppressibleMsgBox('Download failed: ' + GetExceptionMessage + #13#10#13#10 +
+            'Check the internet connection and press Install again.', mbCriticalError, MB_OK, IDOK);
+        Result := False;
+      end;
+    finally
+      DownloadPage.Hide;
+    end;
+  end;
+end;
+
+procedure Status(const S: String);
+begin
+  WizardForm.StatusLabel.Caption := S;
+  WizardForm.FilenameLabel.Caption := '';
+  Log(S);
+end;
+
+procedure MoveTo(const Src, Dst: String);
+begin
+  ForceDirectories(ExtractFileDir(Dst));
+  if FileExists(Dst) then DeleteFile(Dst);
+  if not RenameFile(Src, Dst) then
+    if not FileCopy(Src, Dst, False) then
+      RaiseException('Could not place ' + Dst);
+end;
+
+procedure Untar(const Archive, Dir, Members: String);
+var rc: Integer;
+begin
+  ForceDirectories(Dir);
+  if not Exec(ExpandConstant('{sys}\tar.exe'), '-xf "' + Archive + '" -C "' + Dir + '" ' + Members, '',
+              SW_HIDE, ewWaitUntilTerminated, rc) or (rc <> 0) then
+    RaiseException('Could not unpack ' + ExtractFileName(Archive) + ' (code ' + IntToStr(rc) + ')');
+end;
+
+procedure PlaceCuda;
+var cuda, x: String; dlls: TArrayOfString; i: Integer;
+begin
+  Status('Installing NVIDIA GPU libraries...');
+  cuda := ExpandConstant('{app}\cuda\');
+  x := ExpandConstant('{tmp}\x\');
+  Untar(ExpandConstant('{tmp}\cublas.zip'), ExpandConstant('{tmp}\x'), 'nvidia/cublas/bin/cublas64_12.dll nvidia/cublas/bin/cublasLt64_12.dll');
+  Untar(ExpandConstant('{tmp}\cudnn.zip'), ExpandConstant('{tmp}\x'),
+    'nvidia/cudnn/bin/cudnn64_9.dll nvidia/cudnn/bin/cudnn_ops64_9.dll nvidia/cudnn/bin/cudnn_cnn64_9.dll ' +
+    'nvidia/cudnn/bin/cudnn_graph64_9.dll nvidia/cudnn/bin/cudnn_heuristic64_9.dll ' +
+    'nvidia/cudnn/bin/cudnn_engines_tensor_ir64_9.dll nvidia/cudnn/bin/cudnn_ext64_9.dll');
+  MoveTo(x + 'nvidia\cublas\bin\cublas64_12.dll', cuda + 'cublas64_12.dll');
+  MoveTo(x + 'nvidia\cublas\bin\cublasLt64_12.dll', cuda + 'cublasLt64_12.dll');
+  dlls := ['cudnn64_9.dll', 'cudnn_ops64_9.dll', 'cudnn_cnn64_9.dll', 'cudnn_graph64_9.dll',
+           'cudnn_heuristic64_9.dll', 'cudnn_engines_tensor_ir64_9.dll', 'cudnn_ext64_9.dll'];
+  for i := 0 to GetArrayLength(dlls) - 1 do
+    MoveTo(x + 'nvidia\cudnn\bin\' + dlls[i], cuda + dlls[i]);
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var i: Integer; nm, py, sp: String;
+begin
+  if CurStep = ssPostInstall then begin
+    if WizardSilent then begin
+      BuildList(ExpandConstant('{app}'));
+      for i := 0 to GetArrayLength(Urls) - 1 do
+        DownloadTemporaryFile(Urls[i], Names[i], Shas[i], @OnDownloadProgress);
+    end;
+    py := ExpandConstant('{app}\python');
+    sp := py + '\Lib\site-packages';
+    if NeedPy then begin
+    Status('Installing Python runtime...');
+    Untar(ExpandConstant('{tmp}\python.zip'), py, '');
+    end;
+    SaveStringToFile(py + '\python312._pth',
+      'python312.zip' + #13#10 + '.' + #13#10 + 'Lib\site-packages' + #13#10 + '..\app' + #13#10 + 'import site' + #13#10, False);
+    Status('Installing Python libraries...');
+    for i := 0 to GetArrayLength(Names) - 1 do begin
+      nm := Names[i];
+      if Copy(nm, 1, 2) = 'w_' then begin
+        WizardForm.FilenameLabel.Caption := Copy(nm, 3, Length(nm));
+        Untar(ExpandConstant('{tmp}\' + nm), sp, '');
+      end;
+    end;
+    if NeedFf then begin
+    Status('Installing FFmpeg...');
+    Untar(ExpandConstant('{tmp}\ffmpeg.zip'), ExpandConstant('{tmp}\f'), 'ffmpeg-9.1-full_build/bin/ffmpeg.exe');
+    MoveTo(ExpandConstant('{tmp}\f\ffmpeg-9.1-full_build\bin\ffmpeg.exe'), ExpandConstant('{app}\ffmpeg\ffmpeg.exe'));
+    end;
+    Status('Installing AI speech model...');
+    for i := 0 to GetArrayLength(Names) - 1 do begin
+      nm := Names[i];
+      if Copy(nm, 1, 2) = 't_' then
+        MoveTo(ExpandConstant('{tmp}\' + nm), ExpandConstant('{app}\models\large-v3-turbo\') + Copy(nm, 3, Length(nm)))
+      else if Copy(nm, 1, 2) = 's_' then
+        MoveTo(ExpandConstant('{tmp}\' + nm), ExpandConstant('{app}\models\small\') + Copy(nm, 3, Length(nm)));
+    end;
+    if NeedCuda then PlaceCuda;
+    Status('Done.');
+  end;
+end;
