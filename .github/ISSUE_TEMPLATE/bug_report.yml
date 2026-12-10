@@ -9,7 +9,7 @@ body:
     id: version
     attributes:
       label: StreamSight version
-      placeholder: "1.1.0"
+      placeholder: "1.1.1"
     validations:
       required: true
   - type: input

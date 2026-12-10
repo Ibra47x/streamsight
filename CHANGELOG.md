@@ -5,9 +5,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-10
+
+First public release. Identical to 1.1.0 (the private build) apart from the open-source repository, license and
+release tooling.
+
+### Changed
+- Source published under the MIT license with CI, release automation and documentation.
+
 ## [1.1.0] - 2026-12-10
 
-First public release.
+Private build; the fixes below are included in 1.1.1.
 
 ### Fixed
 - RTSP, HTTP-TS and HTTP-FLV pull sources failed with `Option rw_timeout not found`. Protocol-specific timeout
@@ -31,5 +39,6 @@ First public release.
 - REST and WebSocket API.
 - Online Windows installer that downloads and verifies every component.
 
-[Unreleased]: https://github.com/Ibra47x/streamsight/compare/v1.1.0...HEAD
-[1.1.0]: https://github.com/Ibra47x/streamsight/releases/tag/v1.1.0
+[Unreleased]: https://github.com/Ibra47x/streamsight/compare/v1.1.1...HEAD
+[1.1.1]: https://github.com/Ibra47x/streamsight/releases/tag/v1.1.1
+[1.1.0]: https://github.com/Ibra47x/streamsight/commit/997d71a
