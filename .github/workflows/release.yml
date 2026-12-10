@@ -3,6 +3,14 @@ name: Release
 on:
   push:
     tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to build a release for (e.g. v1.1.1)"
+        required: true
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
 
 permissions:
   contents: write
@@ -12,14 +20,16 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - name: Check tag matches app/version.py
         shell: bash
         run: |
-          v=$(python -c "import re;print(re.search(r'__version__ =\"(.+?)\"', open('app/version.py').read()).group(1))")
-          test "v$v" = "${GITHUB_REF_NAME}" || { echo "tag ${GITHUB_REF_NAME} != version $v"; exit 1; }
+          v=$(python -c "import sys;sys.path.insert(0,'app');import version;print(version.__version__)")
+          test "v$v" = "${TAG}" || { echo "tag ${TAG} != version $v"; exit 1; }
       - run: pip install -r requirements-dev.txt
       - run: python -m pytest -q
       - name: Install Inno Setup
@@ -29,7 +39,7 @@ jobs:
       - name: Release notes from CHANGELOG
         shell: bash
         run: |
-          v="${GITHUB_REF_NAME#v}"
+          v="${TAG#v}"
           awk -v v="$v" '$0 ~ "^## \\["v"\\]" {f=1; next} /^## / && f {exit} f' CHANGELOG.md > notes.md
           cat notes.md
       - name: SHA-256
@@ -39,4 +49,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
-        run: gh release create "$GITHUB_REF_NAME" dist/*.exe dist/SHA256SUMS.txt --draft --title "StreamSight $GITHUB_REF_NAME" --notes-file notes.md
+        run: gh release create "$TAG" dist/*.exe dist/SHA256SUMS.txt --draft --title "StreamSight $TAG" --notes-file notes.md
