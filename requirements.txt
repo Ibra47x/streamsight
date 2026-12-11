@@ -1,5 +1,5 @@
 fastapi>=0.162.5
 uvicorn[standard]>=0.29
 numpy>=2.2.6
-scipy>=1.11
+scipy>=1.15.3
 faster-whisper>=1.1
