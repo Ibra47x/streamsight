@@ -47,7 +47,7 @@ jobs:
         run: choco install innosetup --no-progress -y
       - name: Build installer
         run: python installer/build.py --url "https://github.com/${{ github.repository }}"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: installer
           path: dist/*.exe
