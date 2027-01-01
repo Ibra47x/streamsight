@@ -103,20 +103,30 @@ class Transcriber:
             local = os.path.join(APP_DIR, "models", name)
             src = local if os.path.isfile(os.path.join(local, "model.bin")) else name
             ct = "float16" if dev == "cuda" else "int8"
+            def load_and_probe(source, device, compute_type):
+                model = WhisperModel(source, device=device, compute_type=compute_type)
+                # faster-whisper starts decoding only when its segment iterator is consumed.
+                segments, _ = model.transcribe(np.zeros(SR, dtype=np.float32), language="en", beam_size=1)
+                list(segments)
+                return model
+
             try:
-                m = WhisperModel(src, device=dev, compute_type=ct)
-                m.transcribe(np.zeros(SR, dtype=np.float32), language="en", beam_size=1)
+                m = load_and_probe(src, dev, ct)
             except Exception as e:
                 if dev != "cuda":
                     raise
                 self._set_status("loading", f"GPU failed ({e}); falling back to CPU")
+                m = None
+            if m is None:
+                # Leave the exception scope before loading the CPU fallback; the
+                # failed GPU model may still be retained by the traceback.
                 dev, ct = "cpu", "int8"
                 local = os.path.join(APP_DIR, "models", "small")
                 src = local if os.path.isfile(os.path.join(local, "model.bin")) else "small"
                 name = "small"
-                m = WhisperModel(src, device=dev, compute_type=ct)
-            self.model = m
+                m = load_and_probe(src, dev, ct)
             self.vad = get_vad_model()
+            self.model = m
             self.model_key = key
             self.device_used = dev
             self.model_name = name
